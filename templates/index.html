@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NOC Pulse — Network Monitoring System</title>
+  <link rel="stylesheet" href="/static/css/noc.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-dot" id="ws-dot"></div>
+      <div>
+        <div class="brand-title">NOC PULSE</div>
+        <div class="brand-sub" id="ws-status">Connecting live stream...</div>
+      </div>
+    </div>
+
+    <div class="topbar-actions">
+      <button class="btn btn-ghost" id="btn-sound" title="Toggle Audio Alarm">🔊 Sound: ON</button>
+      <button class="btn btn-ghost" id="btn-wallboard" title="Fullscreen NOC Wallboard">📺 Wallboard</button>
+      <button class="btn btn-ghost" id="btn-diagnose">🛠 Diagnostics</button>
+      <button class="btn btn-ghost" id="btn-settings">🔔 Alert Settings</button>
+      <button class="btn btn-ghost" id="btn-bulk">📥 Bulk / Subnet</button>
+      <button class="btn btn-primary" id="btn-add-device">+ Add Device</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- KPI Strip -->
+    <section class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">Total Monitored</div>
+        <div class="kpi-value" id="kpi-total">0</div>
+      </div>
+      <div class="kpi-card kpi-up">
+        <div class="kpi-label">Online (Up)</div>
+        <div class="kpi-value" id="kpi-up">0</div>
+      </div>
+      <div class="kpi-card kpi-warn">
+        <div class="kpi-label">Degraded / Warn</div>
+        <div class="kpi-value" id="kpi-degraded">0</div>
+      </div>
+      <div class="kpi-card kpi-down" id="kpi-down-card">
+        <div class="kpi-label">Critical (Down)</div>
+        <div class="kpi-value" id="kpi-down">0</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Avg Latency</div>
+        <div class="kpi-value" id="kpi-latency">-- ms</div>
+      </div>
+      <div class="kpi-card" id="kpi-alerts-card">
+        <div class="kpi-label">Active Alerts</div>
+        <div class="kpi-value" id="kpi-alerts">0</div>
+      </div>
+    </section>
+
+    <!-- Toolbar -->
+    <section class="toolbar">
+      <div class="toolbar-left">
+        <input type="text" id="search-input" class="input" placeholder="Search host, IP, or group..." />
+        <select id="group-filter" class="input select-sm">
+          <option value="all">All Groups</option>
+        </select>
+        <div class="pill-group" id="status-filter">
+          <button class="pill active" data-status="all">All</button>
+          <button class="pill" data-status="up">Up</button>
+          <button class="pill" data-status="degraded">Degraded</button>
+          <button class="pill" data-status="down">Down</button>
+        </div>
+      </div>
+      <div class="toolbar-right">
+        <div class="pill-group" id="view-switch">
+          <button class="pill active" data-view="cards">Grid Cards</button>
+          <button class="pill" data-view="table">NOC Matrix</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Workspace split -->
+    <section class="workspace">
+      <div class="devices-pane">
+        <div id="devices-container" class="devices-grid"></div>
+      </div>
+
+      <aside class="alerts-pane" id="alerts-pane">
+        <div class="pane-header">
+          <div>
+            <h3>Live Alert Feed</h3>
+            <span class="muted-sm">Incidents & recoveries</span>
+          </div>
+          <button class="btn btn-xs btn-ghost" id="btn-ack-all">ACK All</button>
+        </div>
+        <div id="alerts-list" class="alerts-list"></div>
+      </aside>
+    </section>
+  </main>
+
+  <!-- Device Detail Modal -->
+  <div class="modal-backdrop hidden" id="detail-modal">
+    <div class="modal modal-xl">
+      <div class="modal-header">
+        <div>
+          <div class="detail-title-row">
+            <span class="status-badge" id="detail-status">UP</span>
+            <h2 id="detail-name">Device</h2>
+            <span class="tag" id="detail-group">Core</span>
+          </div>
+          <div class="muted-sm" id="detail-sub">host • type</div>
+        </div>
+        <div class="modal-actions">
+          <button class="btn btn-sm btn-ghost" id="detail-check-now">↻ Check Now</button>
+          <button class="btn btn-sm btn-ghost" id="detail-edit">✎ Edit</button>
+          <button class="btn btn-sm btn-danger" id="detail-delete">🗑 Delete</button>
+          <button class="btn btn-sm btn-ghost modal-close" data-close="detail-modal">✕</button>
+        </div>
+      </div>
+
+      <div class="modal-body">
+        <div class="detail-kpis">
+          <div class="mini-stat"><span>Uptime (Window)</span><strong id="detail-uptime">--</strong></div>
+          <div class="mini-stat"><span>Latency (RTT)</span><strong id="detail-latency">--</strong></div>
+          <div class="mini-stat"><span>Jitter</span><strong id="detail-jitter">--</strong></div>
+          <div class="mini-stat"><span>Packet Loss</span><strong id="detail-loss">--</strong></div>
+          <div class="mini-stat"><span>HTTP / SSL</span><strong id="detail-http">--</strong></div>
+        </div>
+
+        <div class="chart-box">
+          <div class="chart-header">
+            <span>Latency & Packet Loss History</span>
+            <div class="pill-group" id="history-hours">
+              <button class="pill" data-hours="1">1h</button>
+              <button class="pill active" data-hours="6">6h</button>
+              <button class="pill" data-hours="24">24h</button>
+              <button class="pill" data-hours="72">72h</button>
+            </div>
+          </div>
+          <div id="latency-chart" class="svg-chart"></div>
+        </div>
+
+        <div class="detail-two-col">
+          <div class="subpanel">
+            <h4>TCP Port Checks</h4>
+            <div id="detail-ports" class="ports-grid"></div>
+          </div>
+          <div class="subpanel">
+            <h4>SNMP System Telemetry</h4>
+            <div id="detail-snmp-sys" class="snmp-sys"></div>
+          </div>
+        </div>
+
+        <div class="subpanel" id="detail-snmp-ifaces-panel">
+          <h4>SNMP Network Interfaces & Bandwidth</h4>
+          <div class="table-wrap">
+            <table class="noc-table" id="detail-ifaces-table">
+              <thead>
+                <tr>
+                  <th>Interface</th>
+                  <th>Status</th>
+                  <th>Link Speed</th>
+                  <th>Rx Traffic</th>
+                  <th>Tx Traffic</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add / Edit Device Modal -->
+  <div class="modal-backdrop hidden" id="device-modal">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <h2 id="device-modal-title">Add Monitored Device</h2>
+        <button class="btn btn-sm btn-ghost modal-close" data-close="device-modal">✕</button>
+      </div>
+      <form id="device-form" class="modal-body form-grid">
+        <input type="hidden" id="f-id" />
+        <div class="form-row">
+          <label>Device Name *
+            <input type="text" id="f-name" class="input" required placeholder="e.g. Core MikroTik CCR" />
+          </label>
+          <label>IP Address / Hostname *
+            <input type="text" id="f-host" class="input" required placeholder="e.g. 192.168.88.1 or api.example.com" />
+          </label>
+        </div>
+
+        <div class="form-row three">
+          <label>Device Type
+            <select id="f-type" class="input">
+              <option value="router">Router</option>
+              <option value="switch">Switch</option>
+              <option value="server">Server</option>
+              <option value="firewall">Firewall</option>
+              <option value="dns">DNS / Upstream</option>
+              <option value="web">Web / App</option>
+              <option value="ap">Access Point</option>
+            </select>
+          </label>
+          <label>Group / Site
+            <input type="text" id="f-group" class="input" value="Core" />
+          </label>
+          <label>Poll Interval (sec)
+            <input type="number" id="f-interval" class="input" min="3" max="3600" value="10" />
+          </label>
+        </div>
+
+        <div class="section-divider">ICMP Ping & Thresholds</div>
+        <div class="form-row four">
+          <label class="checkbox-label"><input type="checkbox" id="f-ping-enabled" checked /> Enable ICMP Ping</label>
+          <label>Warn Latency (ms)
+            <input type="number" id="f-warn-lat" class="input" value="120" />
+          </label>
+          <label>Warn Loss (%)
+            <input type="number" id="f-warn-loss" class="input" value="20" />
+          </label>
+          <label>Down Threshold (fails)
+            <input type="number" id="f-down-thresh" class="input" min="1" max="10" value="2" />
+          </label>
+        </div>
+
+        <div class="section-divider">TCP Ports & HTTP(S) Health</div>
+        <div class="form-row">
+          <label>TCP Ports (comma separated)
+            <input type="text" id="f-ports" class="input" placeholder="e.g. 22, 80, 443, 8291" />
+            <div class="preset-row">
+              <button type="button" class="btn btn-xs btn-ghost preset-ports" data-ports="22,8291,8728">MikroTik</button>
+              <button type="button" class="btn btn-xs btn-ghost preset-ports" data-ports="22,80,443">Web Server</button>
+              <button type="button" class="btn btn-xs btn-ghost preset-ports" data-ports="53,443">DNS</button>
+              <button type="button" class="btn btn-xs btn-ghost preset-ports" data-ports="3389,445">Windows</button>
+            </div>
+          </label>
+          <label>HTTP / HTTPS URL (optional)
+            <input type="text" id="f-http-url" class="input" placeholder="https://example.com/health" />
+          </label>
+        </div>
+
+        <div class="section-divider">SNMP Monitoring (v1 / v2c)</div>
+        <div class="form-row four">
+          <label class="checkbox-label"><input type="checkbox" id="f-snmp-enabled" /> Enable SNMP</label>
+          <label>Community
+            <input type="text" id="f-snmp-comm" class="input" value="public" />
+          </label>
+          <label>SNMP Port
+            <input type="number" id="f-snmp-port" class="input" value="161" />
+          </label>
+          <label>Version
+            <select id="f-snmp-ver" class="input">
+              <option value="2c">v2c (64-bit counters)</option>
+              <option value="1">v1</option>
+            </select>
+          </label>
+        </div>
+        <div class="form-row three">
+          <label>Warn CPU (%)
+            <input type="number" id="f-warn-cpu" class="input" value="85" />
+          </label>
+          <label>Warn RAM (%)
+            <input type="number" id="f-warn-mem" class="input" value="90" />
+          </label>
+          <label class="checkbox-label"><input type="checkbox" id="f-enabled" checked /> Monitoring Active</label>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost modal-close" data-close="device-modal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Device</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Bulk Import Modal -->
+  <div class="modal-backdrop hidden" id="bulk-modal">
+    <div class="modal">
+      <div class="modal-header">
+        <h2>Bulk / Subnet Import</h2>
+        <button class="btn btn-sm btn-ghost modal-close" data-close="bulk-modal">✕</button>
+      </div>
+      <form id="bulk-form" class="modal-body form-grid">
+        <label>Hosts, Name+IP pairs, or CIDR Subnet (one per line)
+          <textarea id="b-targets" class="input textarea" rows="6" placeholder="Core Router,192.168.1.1&#10;Switch-01,192.168.1.2&#10;192.168.10.0/29"></textarea>
+        </label>
+        <div class="form-row three">
+          <label>Group
+            <input type="text" id="b-group" class="input" value="Imported" />
+          </label>
+          <label>Type
+            <select id="b-type" class="input">
+              <option value="server">Server</option>
+              <option value="router">Router</option>
+              <option value="switch">Switch</option>
+              <option value="ap">Access Point</option>
+            </select>
+          </label>
+          <label>TCP Ports
+            <input type="text" id="b-ports" class="input" placeholder="22,80,443" />
+          </label>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost modal-close" data-close="bulk-modal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Import Targets</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Diagnostics Modal -->
+  <div class="modal-backdrop hidden" id="diag-modal">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <h2>Live Network Diagnostic Toolbox</h2>
+        <button class="btn btn-sm btn-ghost modal-close" data-close="diag-modal">✕</button>
+      </div>
+      <div class="modal-body form-grid">
+        <form id="diag-form" class="form-row three">
+          <label>Target IP / Host
+            <input type="text" id="d-host" class="input" required placeholder="8.8.8.8 or 192.168.1.1" />
+          </label>
+          <label>TCP Ports
+            <input type="text" id="d-ports" class="input" value="22,53,80,443,8291,3389" />
+          </label>
+          <label>SNMP Community
+            <input type="text" id="d-snmp" class="input" value="public" />
+          </label>
+          <label>HTTP URL (optional)
+            <input type="text" id="d-http" class="input" placeholder="https://1.1.1.1" />
+          </label>
+          <div style="display:flex;align-items:flex-end;">
+            <button type="submit" class="btn btn-primary" id="diag-run-btn">Run Full Diagnostic</button>
+          </div>
+        </form>
+        <pre id="diag-output" class="code-out">Enter a target host and run ICMP Ping, TCP Port Scan, HTTP, and SNMP probe...</pre>
+      </div>
+    </div>
+  </div>
+
+  <!-- Alert Settings Modal -->
+  <div class="modal-backdrop hidden" id="settings-modal">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <h2>Alert & Notification Settings</h2>
+        <button class="btn btn-sm btn-ghost modal-close" data-close="settings-modal">✕</button>
+      </div>
+      <form id="settings-form" class="modal-body form-grid">
+        <div class="form-row">
+          <label class="checkbox-label"><input type="checkbox" id="s-sound" /> Browser Audio Alarm on Critical/Warning</label>
+          <label>Alert Cooldown (seconds)
+            <input type="number" id="s-cooldown" class="input" value="300" />
+          </label>
+        </div>
+
+        <div class="section-divider">Telegram Bot Alerts</div>
+        <div class="form-row three">
+          <label class="checkbox-label"><input type="checkbox" id="s-tg-en" /> Enable Telegram</label>
+          <label>Bot Token <input type="password" id="s-tg-tok" class="input" placeholder="123456:ABC..." /></label>
+          <label>Chat ID <input type="text" id="s-tg-chat" class="input" placeholder="-100123456789" /></label>
+        </div>
+
+        <div class="section-divider">Discord & Custom Webhook</div>
+        <div class="form-row">
+          <label class="checkbox-label"><input type="checkbox" id="s-dc-en" /> Enable Discord Webhook</label>
+          <label>Discord Webhook URL <input type="text" id="s-dc-url" class="input" placeholder="https://discord.com/api/webhooks/..." /></label>
+        </div>
+        <div class="form-row">
+          <label class="checkbox-label"><input type="checkbox" id="s-wh-en" /> Enable Generic JSON Webhook</label>
+          <label>Webhook URL <input type="text" id="s-wh-url" class="input" placeholder="https://..." /></label>
+        </div>
+
+        <div class="section-divider">SMTP Email Alerts</div>
+        <div class="form-row three">
+          <label class="checkbox-label"><input type="checkbox" id="s-em-en" /> Enable Email</label>
+          <label>SMTP Host <input type="text" id="s-smtp-host" class="input" placeholder="smtp.gmail.com" /></label>
+          <label>SMTP Port <input type="number" id="s-smtp-port" class="input" value="587" /></label>
+        </div>
+        <div class="form-row four">
+          <label>Username <input type="text" id="s-smtp-user" class="input" /></label>
+          <label>Password <input type="password" id="s-smtp-pass" class="input" /></label>
+          <label>From Email <input type="text" id="s-smtp-from" class="input" /></label>
+          <label>To Email <input type="text" id="s-smtp-to" class="input" /></label>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" id="btn-test-alert">🔔 Send Test Alert & Sound</button>
+          <button type="submit" class="btn btn-primary">Save Settings</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast-container" class="toast-container"></div>
+  <script src="/static/js/noc.js"></script>
+</body>
+</html>
