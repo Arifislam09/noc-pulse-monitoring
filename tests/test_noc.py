@@ -242,7 +242,7 @@ def test_alerts_and_api_end_to_end(tmp_path: Path, monkeypatch):
         with TestClient(app) as client:
             r = client.get("/")
             assert r.status_code == 200
-            assert "NOC PULSE" in r.text
+            assert "NOC Pulse" in r.text
 
             ov = client.get("/api/overview").json()
             assert ov["summary"]["total"] >= 3

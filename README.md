@@ -1,6 +1,6 @@
-# NOC Pulse v2.0 — Modern Network Monitoring System
+# NOC Pulse v2.1 — Modern Network Monitoring System (React + FastAPI)
 
-A clean, **White/Light-Mode** real-time **NOC Network Monitoring Platform** built with **Python (FastAPI)**, **SQLite**, **WebSockets**, and zero external frontend CDN dependencies.
+A clean, **White/Light-Mode** real-time **NOC Network Monitoring Platform** built with **React 18 + Vite + Tailwind CSS + Lucide Icons** on the frontend and **Python (FastAPI) + SQLite + WebSockets** on the backend.
 
 ## Modern NOC Features
 
@@ -24,6 +24,15 @@ python -m venv .venv
 ```
 
 Or double-click `start_noc.bat` and open `http://127.0.0.1:8080`.
+
+### Frontend Development (React + Vite)
+
+```powershell
+cd frontend
+npm install
+npm run dev    # Dev server on http://127.0.0.1:5173 (proxied to FastAPI :8080)
+npm run build  # Builds production bundle into frontend/dist (served by FastAPI)
+```
 
 ## Running Tests
 

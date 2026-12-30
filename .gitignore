@@ -21,3 +21,7 @@ Thumbs.db
 .DS_Store
 billal-store/
 
+# Frontend dependencies
+frontend/node_modules/
+
+

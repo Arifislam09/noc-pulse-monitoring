@@ -13,7 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from app.alerts import dispatch_notifications, record_and_notify
-from app.config import DB_PATH, STATIC_DIR, TEMPLATES_DIR
+from app.config import DB_PATH, FRONTEND_DIST_DIR, STATIC_DIR, TEMPLATES_DIR
 from app.database import (
     get_db,
     get_settings,
@@ -47,8 +47,10 @@ async def lifespan(app: FastAPI):
         await scheduler.stop()
 
 
-app = FastAPI(title="NOC Pulse - Network Monitoring System", version="2.0.0", lifespan=lifespan)
+app = FastAPI(title="NOC Pulse - Network Monitoring System", version="2.1.0", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+if (FRONTEND_DIST_DIR / "assets").exists():
+    app.mount("/assets", StaticFiles(directory=str(FRONTEND_DIST_DIR / "assets")), name="assets")
 
 
 class DevicePayload(BaseModel):
@@ -125,6 +127,9 @@ class MaintenanceWindowPayload(BaseModel):
 
 @app.get("/", response_class=HTMLResponse)
 async def index() -> HTMLResponse:
+    react_index = FRONTEND_DIST_DIR / "index.html"
+    if react_index.exists():
+        return HTMLResponse(react_index.read_text(encoding="utf-8"))
     html_file = TEMPLATES_DIR / "index.html"
     return HTMLResponse(html_file.read_text(encoding="utf-8"))
 
