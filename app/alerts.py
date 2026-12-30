@@ -12,7 +12,6 @@ from app.config import DB_PATH
 from app.database import get_db, get_settings, utc_now_iso
 
 
-# In-memory cooldown tracker: (device_id, category) -> last_sent_epoch
 _cooldowns: dict[tuple[int, str], float] = {}
 
 
@@ -38,13 +37,13 @@ async def send_telegram(token: str, chat_id: str, text: str) -> bool:
 async def send_discord(webhook_url: str, title: str, message: str, severity: str) -> bool:
     if not webhook_url:
         return False
-    color_map = {"critical": 0xEF4444, "warning": 0xF59E0B, "recovery": 0x10B981}
+    color_map = {"critical": 0xDC2626, "warning": 0xD97706, "recovery": 0x059669}
     payload = {
         "embeds": [
             {
                 "title": title,
                 "description": message,
-                "color": color_map.get(severity, 0x38BDF8),
+                "color": color_map.get(severity, 0x2563EB),
             }
         ]
     }
@@ -173,6 +172,7 @@ async def record_and_notify(
     message: str,
     db_path: Path = DB_PATH,
     bypass_cooldown: bool = False,
+    suppress_external: bool = False,
 ) -> Optional[dict[str, Any]]:
     settings = await get_settings(db_path)
     cooldown_sec = int(settings.get("alert_cooldown_sec", "300") or 300)
@@ -185,7 +185,11 @@ async def record_and_notify(
             return None
 
     _cooldowns[key] = now
-    notified = await dispatch_notifications(settings, device_name, severity, category, message)
+    notified = (
+        []
+        if suppress_external
+        else await dispatch_notifications(settings, device_name, severity, category, message)
+    )
     created_at = utc_now_iso()
 
     conn = await get_db(db_path)
@@ -199,8 +203,8 @@ async def record_and_notify(
             """
             INSERT INTO alert_events (
                 device_id, device_name, severity, category, message,
-                acknowledged, notified_channels, created_at, resolved_at
-            ) VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?)
+                acknowledged, notes, notified_channels, created_at, resolved_at
+            ) VALUES (?, ?, ?, ?, ?, 0, '', ?, ?, ?)
             """,
             (
                 device_id,
@@ -223,6 +227,7 @@ async def record_and_notify(
             "category": category,
             "message": message,
             "acknowledged": False,
+            "notes": "",
             "notified_channels": notified,
             "created_at": created_at,
             "resolved_at": created_at if severity == "recovery" else None,
@@ -237,7 +242,11 @@ async def evaluate_device_alerts(
     new_status: str,
     reasons: list[str],
     db_path: Path = DB_PATH,
+    suppress_alerts: bool = False,
 ) -> list[dict[str, Any]]:
+    if suppress_alerts or new_status == "maintenance":
+        return []
+
     events: list[dict[str, Any]] = []
     dev_id = device["id"]
     name = device["name"]

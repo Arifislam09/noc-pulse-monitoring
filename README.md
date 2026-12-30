@@ -1,14 +1,19 @@
-# NOC Pulse — Network Monitoring System
+# NOC Pulse v2.0 — Modern Network Monitoring System
 
-A lightweight, real-time **NOC Network Monitoring Software** built with **Python (FastAPI)**, **SQLite**, **WebSockets**, and a dark wallboard web UI with zero external frontend dependencies.
+A clean, **White/Light-Mode** real-time **NOC Network Monitoring Platform** built with **Python (FastAPI)**, **SQLite**, **WebSockets**, and zero external frontend CDN dependencies.
 
-## Features
+## Modern NOC Features
 
+- **Clean White-Mode NOC UI**: Airy, high-contrast enterprise daylight dashboard with **Cards** & **Matrix Table** views, **Health Ratio Bar**, **Live SVG Sparklines**, and fullscreen **Wallboard Mode**.
 - **ICMP Ping Monitoring**: Async latency (`ms`), jitter, packet loss `%`, and anti-flapping consecutive failure threshold.
-- **TCP Port & HTTP(S) Checks**: Concurrent TCP port checks (SSH, DNS, HTTP, HTTPS, Winbox, RDP, custom ports) plus HTTP status code, response latency, and SSL certificate expiry tracking.
-- **SNMP v1 / v2c Monitoring**: Pure-Python async SNMP poller for `sysName`, `sysUpTime`, CPU load `%`, Memory `%`, and `IF-MIB` interface operational status & live Rx/Tx bandwidth (`bps`/`Mbps`/`Gbps`).
-- **Real-time Dark NOC Dashboard**: Live WebSocket updates, Grid Cards & NOC Matrix views, Fullscreen Wallboard Mode, SVG historical latency charts (`1h`/`6h`/`24h`/`72h`), Bulk/CIDR subnet import, and an on-demand Network Diagnostic Toolbox.
-- **Alerts & Notifications**: Browser Web Audio siren/chime alarms, incident acknowledgement (`ACK` / `ACK All`), cooldown deduplication, and support for **Telegram**, **Discord**, **Generic Webhooks**, and **SMTP Email**.
+- **TCP Port, HTTP(S), Keyword & SSL Checks**: Concurrent TCP port checks, HTTP status + **response keyword verification**, and **SSL certificate issuer & expiry countdown**.
+- **DNS Resolution Health Check**: Direct UDP/53 query verification (`A` record & expected IP check) and DNS latency monitoring.
+- **SNMP v1 / v2c Monitoring**: Pure-Python async SNMP poller for `sysName`, `sysUpTime`, CPU load `%`, Memory `%`, and `IF-MIB` interface operational status & live Rx/Tx bandwidth charts.
+- **Live Topology & Dependency Map**: Interactive SVG network map with `Parent Uplink` dependencies and **Root-Cause Alert Suppression** (silences downstream child alarms when an uplink router is down).
+- **SLA & Reports**: Per-device Uptime `%`, Avg & P95 Latency, Incident count, MTTR (Mean Time To Recovery), printable NOC view, and **CSV Export**.
+- **Maintenance Windows**: Schedule maintenance for All / Group / Device or toggle 1-click 1-hour Maintenance Mode to avoid false alerts during planned upgrades.
+- **Diagnostics & Subnet Auto-Discovery**: On-demand Ping, **Traceroute Hop Path Analyzer**, DNS lookup, TCP scan, HTTP/SSL probe, SNMP query, plus **CIDR Subnet Scanner** with 1-click device import.
+- **Multi-Channel Alerting**: Web Audio siren/chime alarms, **Browser Desktop Notifications**, incident `ACK` with RCA notes, cooldown deduplication, **Telegram**, **Discord**, **Generic Webhooks**, and **SMTP Email**.
 
 ## Quick Start (Windows)
 
@@ -18,7 +23,7 @@ python -m venv .venv
 .\.venv\Scripts\uvicorn.exe app.main:app --host 0.0.0.0 --port 8080
 ```
 
-Or simply double-click `start_noc.bat` and open `http://127.0.0.1:8080`.
+Or double-click `start_noc.bat` and open `http://127.0.0.1:8080`.
 
 ## Running Tests
 

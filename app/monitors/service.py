@@ -44,6 +44,8 @@ class HttpCheckResult:
     status_code: Optional[int]
     response_ms: Optional[float]
     ssl_days_remaining: Optional[int]
+    ssl_issuer: Optional[str] = None
+    keyword_matched: Optional[bool] = None
     error: Optional[str] = None
 
 
@@ -94,26 +96,33 @@ async def check_tcp_ports(
     return list(await asyncio.gather(*tasks))
 
 
-def _get_ssl_days_sync(hostname: str, port: int, timeout_sec: float = 3.0) -> Optional[int]:
+def _get_ssl_info_sync(
+    hostname: str, port: int, timeout_sec: float = 3.0
+) -> tuple[Optional[int], Optional[str]]:
     ctx = ssl.create_default_context()
     try:
         with socket.create_connection((hostname, port), timeout=timeout_sec) as sock:
             with ctx.wrap_socket(sock, server_hostname=hostname) as ssock:
                 cert = ssock.getpeercert()
                 not_after = cert.get("notAfter")
+                issuer_parts = dict(x[0] for x in cert.get("issuer", []))
+                issuer = issuer_parts.get("organizationName") or issuer_parts.get("commonName")
                 if not not_after:
-                    return None
+                    return None, issuer
                 expires = datetime.strptime(not_after, "%b %d %H:%M:%S %Y %Z").replace(
                     tzinfo=timezone.utc
                 )
                 delta = expires - datetime.now(timezone.utc)
-                return max(0, delta.days)
+                return max(0, delta.days), issuer
     except Exception:
-        return None
+        return None, None
 
 
 async def check_http(
-    url: str, expected_status: int = 200, timeout_sec: float = 5.0
+    url: str,
+    expected_status: int = 200,
+    keyword: str = "",
+    timeout_sec: float = 5.0,
 ) -> HttpCheckResult:
     clean_url = (url or "").strip()
     if not clean_url:
@@ -124,9 +133,12 @@ async def check_http(
 
     parsed = urlparse(clean_url)
     ssl_days: Optional[int] = None
+    ssl_issuer: Optional[str] = None
     if parsed.scheme == "https" and parsed.hostname:
         port = parsed.port or 443
-        ssl_days = await asyncio.to_thread(_get_ssl_days_sync, parsed.hostname, port, 3.0)
+        ssl_days, ssl_issuer = await asyncio.to_thread(
+            _get_ssl_info_sync, parsed.hostname, port, 3.0
+        )
 
     start = time.perf_counter()
     try:
@@ -135,15 +147,29 @@ async def check_http(
         ) as client:
             resp = await client.get(clean_url)
         elapsed_ms = round((time.perf_counter() - start) * 1000.0, 2)
-        ok = resp.status_code == expected_status or (
+        status_ok = resp.status_code == expected_status or (
             expected_status == 200 and 200 <= resp.status_code < 400
         )
+        kw = (keyword or "").strip()
+        keyword_matched: Optional[bool] = None
+        if kw:
+            keyword_matched = kw.lower() in resp.text.lower()
+
+        ok = status_ok and (keyword_matched is not False)
+        err = None
+        if not status_ok:
+            err = f"Unexpected HTTP {resp.status_code}"
+        elif keyword_matched is False:
+            err = f"Keyword '{kw}' not found in response"
+
         return HttpCheckResult(
             ok=ok,
             status_code=resp.status_code,
             response_ms=elapsed_ms,
             ssl_days_remaining=ssl_days,
-            error=None if ok else f"Unexpected HTTP {resp.status_code}",
+            ssl_issuer=ssl_issuer,
+            keyword_matched=keyword_matched,
+            error=err,
         )
     except Exception as exc:
         elapsed_ms = round((time.perf_counter() - start) * 1000.0, 2)
@@ -152,5 +178,6 @@ async def check_http(
             status_code=None,
             response_ms=elapsed_ms,
             ssl_days_remaining=ssl_days,
+            ssl_issuer=ssl_issuer,
             error=str(exc),
         )

@@ -10,6 +10,7 @@ from app.alerts import evaluate_device_alerts, reset_cooldowns
 from app.database import init_db
 from app.main import app, scheduler
 from app.monitors.icmp import parse_ping_output, ping_host
+from app.monitors.network_tools import check_dns_resolution, parse_dns_response
 from app.monitors.service import check_tcp_ports
 from app.monitors.snmp import (
     OID_IF_DESCR,
@@ -278,8 +279,32 @@ def test_alerts_and_api_end_to_end(tmp_path: Path, monkeypatch):
 
             alerts = client.get("/api/alerts").json()
             assert len(alerts) >= 2
-            ack = client.post(f"/api/alerts/{alerts[0]['id']}/ack")
+            ack = client.post(
+                f"/api/alerts/{alerts[0]['id']}/ack",
+                json={"notes": "Fiber flap verified"},
+            )
             assert ack.status_code == 200
+            assert ack.json()["notes"] == "Fiber flap verified"
+
+            # SLA report & CSV export
+            sla = client.get("/api/reports/sla?hours=24")
+            assert sla.status_code == 200
+            assert "fleet_uptime_pct" in sla.json()
+            csv_resp = client.get("/api/reports/export.csv?hours=24")
+            assert csv_resp.status_code == 200
+            assert "Device Name,Host" in csv_resp.text
+
+            # Maintenance window & device maintenance mode
+            mw = client.post(
+                "/api/maintenance",
+                json={"title": "Upgrade", "target_type": "group", "target_value": "Test", "duration_minutes": 30},
+            )
+            assert mw.status_code == 201
+            mw_id = mw.json()["id"]
+            chk_maint = client.post(f"/api/devices/{did}/check")
+            assert chk_maint.status_code == 200
+            assert chk_maint.json()["status"] == "maintenance"
+            assert client.delete(f"/api/maintenance/{mw_id}").status_code == 200
 
             sett = client.put("/api/settings", json={"alert_cooldown_sec": "120"}).json()
             assert sett["alert_cooldown_sec"] == "120"
@@ -288,3 +313,15 @@ def test_alerts_and_api_end_to_end(tmp_path: Path, monkeypatch):
             assert dele.status_code == 200
     finally:
         srv.close()
+
+
+def test_dns_packet_parser():
+    import struct
+
+    tx_id = 0x1234
+    header = struct.pack(">HHHHHH", tx_id, 0x8180, 1, 1, 0, 0)
+    qname = b"\x07example\x03com\x00"
+    question = qname + struct.pack(">HH", 1, 1)
+    answer = b"\xc0\x0c" + struct.pack(">HHIH", 1, 1, 60, 4) + bytes([1, 2, 3, 4])
+    ips = parse_dns_response(header + question + answer, tx_id)
+    assert ips == ["1.2.3.4"]

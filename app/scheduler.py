@@ -8,8 +8,20 @@ from fastapi import WebSocket
 
 from app.alerts import evaluate_device_alerts
 from app.config import DB_PATH
-from app.database import get_db, prune_old_history, row_to_device_dict, utc_now_iso
-from app.monitors import check_http, check_tcp_ports, ping_host, poll_snmp_device
+from app.database import (
+    get_db,
+    is_device_in_maintenance,
+    prune_old_history,
+    row_to_device_dict,
+    utc_now_iso,
+)
+from app.monitors import (
+    check_dns_resolution,
+    check_http,
+    check_tcp_ports,
+    ping_host,
+    poll_snmp_device,
+)
 
 
 class ConnectionManager:
@@ -42,12 +54,16 @@ ws_manager = ConnectionManager()
 async def run_device_check(
     device: dict[str, Any], db_path: Path = DB_PATH
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
-    """Execute ICMP, TCP, HTTP, and SNMP checks for a single device and persist results."""
+    """Execute ICMP, TCP, HTTP/SSL, DNS, and SNMP checks for a single device."""
     host = device["host"]
     prev_status = device.get("status", "unknown")
 
     ping_coro = (
-        ping_host(host, count=device.get("ping_count", 3), timeout_ms=device.get("ping_timeout_ms", 1500))
+        ping_host(
+            host,
+            count=device.get("ping_count", 3),
+            timeout_ms=device.get("ping_timeout_ms", 1500),
+        )
         if device.get("ping_enabled", True)
         else None
     )
@@ -55,8 +71,21 @@ async def run_device_check(
     tcp_coro = check_tcp_ports(host, tcp_ports, timeout_sec=2.0) if tcp_ports else None
     http_url = (device.get("http_url") or "").strip()
     http_coro = (
-        check_http(http_url, expected_status=device.get("http_expected_status", 200))
+        check_http(
+            http_url,
+            expected_status=device.get("http_expected_status", 200),
+            keyword=device.get("http_keyword", ""),
+        )
         if http_url
+        else None
+    )
+    dns_coro = (
+        check_dns_resolution(
+            host,
+            domain=device.get("dns_domain", ""),
+            expected_ip=device.get("dns_expected_ip", ""),
+        )
+        if device.get("dns_enabled", False) and (device.get("dns_domain") or "").strip()
         else None
     )
     snmp_coro = (
@@ -73,7 +102,13 @@ async def run_device_check(
 
     coros = []
     keys = []
-    for k, c in (("ping", ping_coro), ("tcp", tcp_coro), ("http", http_coro), ("snmp", snmp_coro)):
+    for k, c in (
+        ("ping", ping_coro),
+        ("tcp", tcp_coro),
+        ("http", http_coro),
+        ("dns", dns_coro),
+        ("snmp", snmp_coro),
+    ):
         if c is not None:
             keys.append(k)
             coros.append(c)
@@ -84,9 +119,9 @@ async def run_device_check(
     ping_res = res_map.get("ping")
     tcp_res = res_map.get("tcp") if isinstance(res_map.get("tcp"), list) else []
     http_res = res_map.get("http")
+    dns_res = res_map.get("dns") if isinstance(res_map.get("dns"), dict) else None
     snmp_res = res_map.get("snmp") if isinstance(res_map.get("snmp"), dict) else device.get("last_snmp", {})
 
-    # Evaluate health & reasons
     hard_fail = False
     reasons: list[str] = []
 
@@ -118,16 +153,26 @@ async def run_device_check(
     http_status: Optional[int] = None
     http_ms: Optional[float] = None
     ssl_days: Optional[int] = None
+    ssl_issuer: Optional[str] = None
     if http_res is not None and not isinstance(http_res, Exception):
         http_status = http_res.status_code
         http_ms = http_res.response_ms
         ssl_days = http_res.ssl_days_remaining
+        ssl_issuer = http_res.ssl_issuer
         if not http_res.ok:
             reasons.append(http_res.error or "HTTP check failed")
             if not device.get("ping_enabled", True) and not tcp_ports:
                 hard_fail = True
         if ssl_days is not None and ssl_days <= 14:
             reasons.append(f"SSL expires in {ssl_days}d")
+
+    dns_ms: Optional[float] = None
+    dns_ok: Optional[int] = None
+    if dns_res is not None:
+        dns_ms = dns_res.get("latency_ms")
+        dns_ok = 1 if dns_res.get("ok") else 0
+        if not dns_res.get("ok"):
+            reasons.append(f"DNS check failed: {dns_res.get('error', 'error')}")
 
     cpu_pct: Optional[float] = None
     mem_pct: Optional[float] = None
@@ -147,9 +192,26 @@ async def run_device_check(
             if mem_pct is not None and mem_pct >= float(device.get("warn_mem_pct", 90)):
                 reasons.append(f"High Memory {mem_pct}%")
 
+    in_maint = await is_device_in_maintenance(device, db_path)
+    parent_down = False
+    parent_id = device.get("parent_id")
+    if parent_id and hard_fail:
+        conn_p = await get_db(db_path)
+        try:
+            pcur = await conn_p.execute("SELECT status, name FROM devices WHERE id = ?", (parent_id,))
+            prow = await pcur.fetchone()
+            if prow and prow["status"] == "down":
+                parent_down = True
+                reasons.append(f"Uplink '{prow['name']}' is DOWN (root-cause suppressed)")
+        finally:
+            await conn_p.close()
+
     consec = int(device.get("consecutive_failures", 0))
     down_threshold = max(1, int(device.get("down_threshold", 2)))
-    if hard_fail:
+    if in_maint:
+        new_status = "maintenance"
+        consec = 0
+    elif hard_fail:
         consec += 1
         new_status = "down" if consec >= down_threshold else "degraded"
     else:
@@ -174,8 +236,12 @@ async def run_device_check(
                 last_http_status = ?,
                 last_http_ms = ?,
                 last_ssl_days = ?,
+                last_ssl_issuer = ?,
+                last_dns_ms = ?,
+                last_dns_ok = ?,
                 last_ports_json = ?,
                 last_snmp_json = ?,
+                last_reasons_json = ?,
                 last_checked_at = ?,
                 last_status_change = ?
             WHERE id = ?
@@ -189,8 +255,12 @@ async def run_device_check(
                 http_status,
                 http_ms,
                 ssl_days,
+                ssl_issuer,
+                dns_ms,
+                dns_ok,
                 json.dumps(tcp_res),
                 json.dumps(snmp_res),
+                json.dumps(reasons),
                 checked_at,
                 status_change,
                 device["id"],
@@ -230,7 +300,12 @@ async def run_device_check(
         await conn.close()
 
     alert_events = await evaluate_device_alerts(
-        updated_device, prev_status, new_status, reasons, db_path=db_path
+        updated_device,
+        prev_status,
+        new_status,
+        reasons,
+        db_path=db_path,
+        suppress_alerts=(in_maint or parent_down),
     )
     return updated_device, alert_events
 
@@ -264,6 +339,11 @@ class MonitorScheduler:
             await asyncio.gather(*self._child_tasks, return_exceptions=True)
         self._child_tasks.clear()
 
+    def schedule_poll_now(self, device_id: int) -> None:
+        t = asyncio.create_task(self.poll_now(device_id))
+        self._child_tasks.add(t)
+        t.add_done_callback(self._child_tasks.discard)
+
     async def poll_now(self, device_id: int) -> Optional[dict[str, Any]]:
         conn = await get_db(self.db_path)
         try:
@@ -293,7 +373,6 @@ class MonitorScheduler:
             self._in_flight.discard(dev_id)
 
     async def _loop(self) -> None:
-        # Short initial delay so uvicorn finishes binding
         await asyncio.sleep(1.0)
         while self._running:
             try:

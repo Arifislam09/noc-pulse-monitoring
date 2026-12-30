@@ -3,96 +3,278 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>NOC Pulse — Network Monitoring System</title>
+  <title>NOC Pulse — Modern Network Operations Center</title>
   <link rel="stylesheet" href="/static/css/noc.css" />
 </head>
 <body>
   <header class="topbar">
-    <div class="brand">
-      <div class="brand-dot" id="ws-dot"></div>
-      <div>
-        <div class="brand-title">NOC PULSE</div>
-        <div class="brand-sub" id="ws-status">Connecting live stream...</div>
+    <div class="topbar-left">
+      <div class="brand">
+        <div class="brand-icon">NP</div>
+        <div>
+          <div class="brand-title">NOC PULSE <span class="version-pill">v2.0</span></div>
+          <div class="brand-sub"><span class="live-dot" id="ws-dot"></span><span id="ws-status">Connecting...</span></div>
+        </div>
       </div>
+
+      <nav class="main-nav" id="main-nav">
+        <button class="nav-tab active" data-tab="overview">Overview</button>
+        <button class="nav-tab" data-tab="topology">Topology Map</button>
+        <button class="nav-tab" data-tab="sla">SLA & Reports</button>
+        <button class="nav-tab" data-tab="maintenance">Maintenance</button>
+        <button class="nav-tab" data-tab="diagnostics">Diagnostics & Scan</button>
+      </nav>
     </div>
 
     <div class="topbar-actions">
-      <button class="btn btn-ghost" id="btn-sound" title="Toggle Audio Alarm">🔊 Sound: ON</button>
-      <button class="btn btn-ghost" id="btn-wallboard" title="Fullscreen NOC Wallboard">📺 Wallboard</button>
-      <button class="btn btn-ghost" id="btn-diagnose">🛠 Diagnostics</button>
-      <button class="btn btn-ghost" id="btn-settings">🔔 Alert Settings</button>
-      <button class="btn btn-ghost" id="btn-bulk">📥 Bulk / Subnet</button>
+      <button class="btn btn-soft" id="btn-sound" title="Toggle Audio Alarm">🔊 Sound ON</button>
+      <button class="btn btn-soft" id="btn-wallboard" title="Clean TV Wallboard Mode">📺 Wallboard</button>
+      <button class="btn btn-soft" id="btn-settings">🔔 Alerts</button>
+      <button class="btn btn-soft" id="btn-bulk">📥 Bulk</button>
       <button class="btn btn-primary" id="btn-add-device">+ Add Device</button>
     </div>
   </header>
 
   <main class="container">
-    <!-- KPI Strip -->
-    <section class="kpi-grid">
-      <div class="kpi-card">
-        <div class="kpi-label">Total Monitored</div>
-        <div class="kpi-value" id="kpi-total">0</div>
-      </div>
-      <div class="kpi-card kpi-up">
-        <div class="kpi-label">Online (Up)</div>
-        <div class="kpi-value" id="kpi-up">0</div>
-      </div>
-      <div class="kpi-card kpi-warn">
-        <div class="kpi-label">Degraded / Warn</div>
-        <div class="kpi-value" id="kpi-degraded">0</div>
-      </div>
-      <div class="kpi-card kpi-down" id="kpi-down-card">
-        <div class="kpi-label">Critical (Down)</div>
-        <div class="kpi-value" id="kpi-down">0</div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-label">Avg Latency</div>
-        <div class="kpi-value" id="kpi-latency">-- ms</div>
-      </div>
-      <div class="kpi-card" id="kpi-alerts-card">
-        <div class="kpi-label">Active Alerts</div>
-        <div class="kpi-value" id="kpi-alerts">0</div>
-      </div>
-    </section>
-
-    <!-- Toolbar -->
-    <section class="toolbar">
-      <div class="toolbar-left">
-        <input type="text" id="search-input" class="input" placeholder="Search host, IP, or group..." />
-        <select id="group-filter" class="input select-sm">
-          <option value="all">All Groups</option>
-        </select>
-        <div class="pill-group" id="status-filter">
-          <button class="pill active" data-status="all">All</button>
-          <button class="pill" data-status="up">Up</button>
-          <button class="pill" data-status="degraded">Degraded</button>
-          <button class="pill" data-status="down">Down</button>
+    <!-- TAB 1: OVERVIEW -->
+    <section id="tab-overview" class="tab-view">
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">Total Monitored</div>
+          <div class="kpi-value" id="kpi-total">0</div>
+          <div class="health-bar"><div class="hb-up" id="hb-up"></div><div class="hb-warn" id="hb-warn"></div><div class="hb-down" id="hb-down"></div></div>
+        </div>
+        <div class="kpi-card kpi-up">
+          <div class="kpi-label">Online (Up)</div>
+          <div class="kpi-value" id="kpi-up">0</div>
+          <div class="kpi-hint">Healthy targets</div>
+        </div>
+        <div class="kpi-card kpi-warn">
+          <div class="kpi-label">Degraded / Warn</div>
+          <div class="kpi-value" id="kpi-degraded">0</div>
+          <div class="kpi-hint">Threshold / partial</div>
+        </div>
+        <div class="kpi-card kpi-down" id="kpi-down-card">
+          <div class="kpi-label">Critical (Down)</div>
+          <div class="kpi-value" id="kpi-down">0</div>
+          <div class="kpi-hint">Unreachable</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Avg Latency</div>
+          <div class="kpi-value" id="kpi-latency">-- ms</div>
+          <div class="kpi-hint">Fleet ICMP RTT</div>
+        </div>
+        <div class="kpi-card" id="kpi-alerts-card">
+          <div class="kpi-label">Active Alerts</div>
+          <div class="kpi-value" id="kpi-alerts">0</div>
+          <div class="kpi-hint">Unacknowledged</div>
         </div>
       </div>
-      <div class="toolbar-right">
-        <div class="pill-group" id="view-switch">
-          <button class="pill active" data-view="cards">Grid Cards</button>
-          <button class="pill" data-view="table">NOC Matrix</button>
-        </div>
-      </div>
-    </section>
 
-    <!-- Workspace split -->
-    <section class="workspace">
-      <div class="devices-pane">
-        <div id="devices-container" class="devices-grid"></div>
-      </div>
-
-      <aside class="alerts-pane" id="alerts-pane">
-        <div class="pane-header">
-          <div>
-            <h3>Live Alert Feed</h3>
-            <span class="muted-sm">Incidents & recoveries</span>
+      <div class="toolbar">
+        <div class="toolbar-left">
+          <input type="text" id="search-input" class="input" placeholder="Search host, IP, group, or type..." />
+          <select id="group-filter" class="input select-sm">
+            <option value="all">All Groups</option>
+          </select>
+          <div class="pill-group" id="status-filter">
+            <button class="pill active" data-status="all">All</button>
+            <button class="pill" data-status="up">Up</button>
+            <button class="pill" data-status="degraded">Degraded</button>
+            <button class="pill" data-status="down">Down</button>
+            <button class="pill" data-status="maintenance">Maint</button>
           </div>
-          <button class="btn btn-xs btn-ghost" id="btn-ack-all">ACK All</button>
         </div>
-        <div id="alerts-list" class="alerts-list"></div>
-      </aside>
+        <div class="toolbar-right">
+          <div class="pill-group" id="view-switch">
+            <button class="pill active" data-view="cards">Cards</button>
+            <button class="pill" data-view="table">Matrix Table</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="workspace">
+        <div class="devices-pane">
+          <div id="devices-container" class="devices-grid"></div>
+        </div>
+
+        <aside class="alerts-pane" id="alerts-pane">
+          <div class="pane-header">
+            <div>
+              <h3>Live Incident Feed</h3>
+              <span class="muted-sm">Real-time alerts & recoveries</span>
+            </div>
+            <button class="btn btn-xs btn-soft" id="btn-ack-all">ACK All</button>
+          </div>
+          <div id="alerts-list" class="alerts-list"></div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- TAB 2: TOPOLOGY MAP -->
+    <section id="tab-topology" class="tab-view hidden">
+      <div class="panel">
+        <div class="panel-header">
+          <div>
+            <h2>Live Network Topology & Dependency Map</h2>
+            <p class="muted-sm">Visualizes uplink relationships (`Parent Device`) and groups. Click any node to inspect metrics.</p>
+          </div>
+          <div class="legend">
+            <span class="legend-item"><i class="dot dot-up"></i> Up</span>
+            <span class="legend-item"><i class="dot dot-warn"></i> Degraded</span>
+            <span class="legend-item"><i class="dot dot-down"></i> Down</span>
+            <span class="legend-item"><i class="dot dot-maint"></i> Maintenance</span>
+          </div>
+        </div>
+        <div id="topology-canvas" class="topology-canvas"></div>
+      </div>
+    </section>
+
+    <!-- TAB 3: SLA & REPORTS -->
+    <section id="tab-sla" class="tab-view hidden">
+      <div class="panel">
+        <div class="panel-header">
+          <div>
+            <h2>SLA Uptime, Latency Percentiles & MTTR</h2>
+            <p class="muted-sm">Fleet reliability summary and downloadable reports</p>
+          </div>
+          <div class="toolbar-right">
+            <div class="pill-group" id="sla-hours">
+              <button class="pill" data-hours="1">1h</button>
+              <button class="pill" data-hours="6">6h</button>
+              <button class="pill active" data-hours="24">24h</button>
+              <button class="pill" data-hours="72">72h</button>
+            </div>
+            <button class="btn btn-soft" id="btn-export-csv">⬇ Export CSV</button>
+            <button class="btn btn-soft" id="btn-print-report">🖨 Print Report</button>
+          </div>
+        </div>
+
+        <div class="sla-kpis">
+          <div class="mini-stat"><span>Fleet SLA Uptime</span><strong id="sla-fleet-uptime">--</strong></div>
+          <div class="mini-stat"><span>Total Incidents</span><strong id="sla-total-incidents">0</strong></div>
+          <div class="mini-stat"><span>Report Window</span><strong id="sla-window-label">24 Hours</strong></div>
+        </div>
+
+        <div class="table-wrap">
+          <table class="noc-table" id="sla-table">
+            <thead>
+              <tr>
+                <th>Device</th>
+                <th>Host</th>
+                <th>Group</th>
+                <th>Status</th>
+                <th>Uptime %</th>
+                <th>Avg RTT</th>
+                <th>P95 RTT</th>
+                <th>Avg Loss</th>
+                <th>Incidents</th>
+                <th>MTTR</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: MAINTENANCE WINDOWS -->
+    <section id="tab-maintenance" class="tab-view hidden">
+      <div class="two-col">
+        <div class="panel">
+          <h2>Schedule Maintenance Window</h2>
+          <p class="muted-sm">Silence false alarms during router upgrades, fiber splicing, or server reboots.</p>
+          <form id="maint-form" class="form-grid" style="margin-top:12px;">
+            <label>Window Title *
+              <input type="text" id="m-title" class="input" required placeholder="e.g. Core BGP Maintenance" />
+            </label>
+            <div class="form-row">
+              <label>Target Scope
+                <select id="m-type" class="input">
+                  <option value="all">All Devices</option>
+                  <option value="group">Specific Group</option>
+                  <option value="device">Specific Device ID</option>
+                </select>
+              </label>
+              <label>Target Group / Device ID
+                <input type="text" id="m-val" class="input" placeholder="Leave blank for All" />
+              </label>
+            </div>
+            <div class="form-row">
+              <label>Duration (minutes)
+                <input type="number" id="m-dur" class="input" min="5" max="10080" value="60" />
+              </label>
+              <label>Reason / Change Ticket
+                <input type="text" id="m-reason" class="input" placeholder="ISP fiber cutover" />
+              </label>
+            </div>
+            <button type="submit" class="btn btn-primary">Activate Maintenance Window</button>
+          </form>
+        </div>
+
+        <div class="panel">
+          <h2>Active & Recent Windows</h2>
+          <div id="maint-list" class="maint-list" style="margin-top:12px;"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 5: DIAGNOSTICS & SUBNET DISCOVERY -->
+    <section id="tab-diagnostics" class="tab-view hidden">
+      <div class="two-col">
+        <div class="panel">
+          <h2>Live Network Diagnostic Toolbox</h2>
+          <p class="muted-sm">Run instant ICMP Ping, Traceroute hops, DNS lookup, TCP port scan, HTTP/SSL, or SNMP probe.</p>
+          <form id="diag-form" class="form-grid" style="margin-top:12px;">
+            <div class="form-row">
+              <label>Target IP / Hostname *
+                <input type="text" id="d-host" class="input" required placeholder="8.8.8.8 or 192.168.1.1" />
+              </label>
+              <label>Probe Mode
+                <select id="d-mode" class="input">
+                  <option value="all">Full Suite (Ping + TCP + DNS + SNMP)</option>
+                  <option value="traceroute">Traceroute (Hop Path Latency)</option>
+                  <option value="ping">ICMP Ping Only</option>
+                  <option value="tcp">TCP Port Scan</option>
+                  <option value="http">HTTP & SSL Check</option>
+                  <option value="dns">DNS Query Check</option>
+                  <option value="snmp">SNMP v2c Probe</option>
+                </select>
+              </label>
+            </div>
+            <div class="form-row three">
+              <label>TCP Ports
+                <input type="text" id="d-ports" class="input" value="22,53,80,443,8291,3389" />
+              </label>
+              <label>DNS Domain
+                <input type="text" id="d-dns" class="input" value="google.com" />
+              </label>
+              <label>SNMP Community
+                <input type="text" id="d-snmp" class="input" value="public" />
+              </label>
+            </div>
+            <label>HTTP URL (optional)
+              <input type="text" id="d-http" class="input" placeholder="https://1.1.1.1" />
+            </label>
+            <button type="submit" class="btn btn-primary" id="diag-run-btn">Run Diagnostic</button>
+          </form>
+          <pre id="diag-output" class="code-out" style="margin-top:12px;">Enter a host and click Run Diagnostic...</pre>
+        </div>
+
+        <div class="panel">
+          <h2>Subnet Auto-Discovery Scanner</h2>
+          <p class="muted-sm">Scan a local CIDR subnet (up to 64 hosts) and add live devices in one click.</p>
+          <form id="discover-form" class="form-row" style="margin-top:12px;">
+            <label>CIDR Subnet *
+              <input type="text" id="disc-cidr" class="input" required placeholder="192.168.1.0/28" />
+            </label>
+            <div style="display:flex;align-items:flex-end;">
+              <button type="submit" class="btn btn-primary" id="disc-btn">🔍 Scan Subnet</button>
+            </div>
+          </form>
+          <div id="disc-results" style="margin-top:12px;"></div>
+        </div>
+      </div>
     </section>
   </main>
 
@@ -109,25 +291,28 @@
           <div class="muted-sm" id="detail-sub">host • type</div>
         </div>
         <div class="modal-actions">
-          <button class="btn btn-sm btn-ghost" id="detail-check-now">↻ Check Now</button>
-          <button class="btn btn-sm btn-ghost" id="detail-edit">✎ Edit</button>
+          <button class="btn btn-sm btn-soft" id="detail-check-now">↻ Check Now</button>
+          <button class="btn btn-sm btn-soft" id="detail-maint-btn">🛠 Maint 1h</button>
+          <button class="btn btn-sm btn-soft" id="detail-edit">✎ Edit</button>
           <button class="btn btn-sm btn-danger" id="detail-delete">🗑 Delete</button>
-          <button class="btn btn-sm btn-ghost modal-close" data-close="detail-modal">✕</button>
+          <button class="btn btn-sm btn-soft modal-close" data-close="detail-modal">✕</button>
         </div>
       </div>
 
       <div class="modal-body">
+        <div id="detail-reasons-banner" class="reasons-banner hidden"></div>
+
         <div class="detail-kpis">
           <div class="mini-stat"><span>Uptime (Window)</span><strong id="detail-uptime">--</strong></div>
           <div class="mini-stat"><span>Latency (RTT)</span><strong id="detail-latency">--</strong></div>
           <div class="mini-stat"><span>Jitter</span><strong id="detail-jitter">--</strong></div>
           <div class="mini-stat"><span>Packet Loss</span><strong id="detail-loss">--</strong></div>
-          <div class="mini-stat"><span>HTTP / SSL</span><strong id="detail-http">--</strong></div>
+          <div class="mini-stat"><span>HTTP / SSL / DNS</span><strong id="detail-http">--</strong></div>
         </div>
 
         <div class="chart-box">
           <div class="chart-header">
-            <span>Latency & Packet Loss History</span>
+            <span>Latency & Bandwidth History</span>
             <div class="pill-group" id="history-hours">
               <button class="pill" data-hours="1">1h</button>
               <button class="pill active" data-hours="6">6h</button>
@@ -136,6 +321,7 @@
             </div>
           </div>
           <div id="latency-chart" class="svg-chart"></div>
+          <div id="bandwidth-chart" class="svg-chart hidden" style="margin-top:10px;"></div>
         </div>
 
         <div class="detail-two-col">
@@ -150,7 +336,7 @@
         </div>
 
         <div class="subpanel" id="detail-snmp-ifaces-panel">
-          <h4>SNMP Network Interfaces & Bandwidth</h4>
+          <h4>SNMP Network Interfaces & Live Traffic</h4>
           <div class="table-wrap">
             <table class="noc-table" id="detail-ifaces-table">
               <thead>
@@ -175,7 +361,7 @@
     <div class="modal modal-lg">
       <div class="modal-header">
         <h2 id="device-modal-title">Add Monitored Device</h2>
-        <button class="btn btn-sm btn-ghost modal-close" data-close="device-modal">✕</button>
+        <button class="btn btn-sm btn-soft modal-close" data-close="device-modal">✕</button>
       </div>
       <form id="device-form" class="modal-body form-grid">
         <input type="hidden" id="f-id" />
@@ -188,7 +374,7 @@
           </label>
         </div>
 
-        <div class="form-row three">
+        <div class="form-row four">
           <label>Device Type
             <select id="f-type" class="input">
               <option value="router">Router</option>
@@ -203,12 +389,17 @@
           <label>Group / Site
             <input type="text" id="f-group" class="input" value="Core" />
           </label>
+          <label>Parent Uplink (Topology)
+            <select id="f-parent" class="input">
+              <option value="">None (Root)</option>
+            </select>
+          </label>
           <label>Poll Interval (sec)
             <input type="number" id="f-interval" class="input" min="3" max="3600" value="10" />
           </label>
         </div>
 
-        <div class="section-divider">ICMP Ping & Thresholds</div>
+        <div class="section-divider">ICMP Ping & Anti-Flapping</div>
         <div class="form-row four">
           <label class="checkbox-label"><input type="checkbox" id="f-ping-enabled" checked /> Enable ICMP Ping</label>
           <label>Warn Latency (ms)
@@ -222,19 +413,33 @@
           </label>
         </div>
 
-        <div class="section-divider">TCP Ports & HTTP(S) Health</div>
-        <div class="form-row">
+        <div class="section-divider">TCP Ports & HTTP(S) / Keyword Check</div>
+        <div class="form-row three">
           <label>TCP Ports (comma separated)
-            <input type="text" id="f-ports" class="input" placeholder="e.g. 22, 80, 443, 8291" />
+            <input type="text" id="f-ports" class="input" placeholder="22, 80, 443, 8291" />
             <div class="preset-row">
-              <button type="button" class="btn btn-xs btn-ghost preset-ports" data-ports="22,8291,8728">MikroTik</button>
-              <button type="button" class="btn btn-xs btn-ghost preset-ports" data-ports="22,80,443">Web Server</button>
-              <button type="button" class="btn btn-xs btn-ghost preset-ports" data-ports="53,443">DNS</button>
-              <button type="button" class="btn btn-xs btn-ghost preset-ports" data-ports="3389,445">Windows</button>
+              <button type="button" class="btn btn-xs btn-soft preset-ports" data-ports="22,8291,8728">MikroTik</button>
+              <button type="button" class="btn btn-xs btn-soft preset-ports" data-ports="22,80,443">Web</button>
+              <button type="button" class="btn btn-xs btn-soft preset-ports" data-ports="53,443">DNS</button>
+              <button type="button" class="btn btn-xs btn-soft preset-ports" data-ports="3389,445">Win</button>
             </div>
           </label>
-          <label>HTTP / HTTPS URL (optional)
+          <label>HTTP / HTTPS URL
             <input type="text" id="f-http-url" class="input" placeholder="https://example.com/health" />
+          </label>
+          <label>Expected Keyword (optional)
+            <input type="text" id="f-http-kw" class="input" placeholder="e.g. status:ok" />
+          </label>
+        </div>
+
+        <div class="section-divider">DNS Resolution Check</div>
+        <div class="form-row three">
+          <label class="checkbox-label"><input type="checkbox" id="f-dns-enabled" /> Enable DNS Query</label>
+          <label>Domain to Resolve
+            <input type="text" id="f-dns-domain" class="input" placeholder="google.com" />
+          </label>
+          <label>Expected IP (optional)
+            <input type="text" id="f-dns-ip" class="input" placeholder="Any valid A record if blank" />
           </label>
         </div>
 
@@ -265,7 +470,7 @@
         </div>
 
         <div class="modal-footer">
-          <button type="button" class="btn btn-ghost modal-close" data-close="device-modal">Cancel</button>
+          <button type="button" class="btn btn-soft modal-close" data-close="device-modal">Cancel</button>
           <button type="submit" class="btn btn-primary">Save Device</button>
         </div>
       </form>
@@ -277,7 +482,7 @@
     <div class="modal">
       <div class="modal-header">
         <h2>Bulk / Subnet Import</h2>
-        <button class="btn btn-sm btn-ghost modal-close" data-close="bulk-modal">✕</button>
+        <button class="btn btn-sm btn-soft modal-close" data-close="bulk-modal">✕</button>
       </div>
       <form id="bulk-form" class="modal-body form-grid">
         <label>Hosts, Name+IP pairs, or CIDR Subnet (one per line)
@@ -300,40 +505,10 @@
           </label>
         </div>
         <div class="modal-footer">
-          <button type="button" class="btn btn-ghost modal-close" data-close="bulk-modal">Cancel</button>
+          <button type="button" class="btn btn-soft modal-close" data-close="bulk-modal">Cancel</button>
           <button type="submit" class="btn btn-primary">Import Targets</button>
         </div>
       </form>
-    </div>
-  </div>
-
-  <!-- Diagnostics Modal -->
-  <div class="modal-backdrop hidden" id="diag-modal">
-    <div class="modal modal-lg">
-      <div class="modal-header">
-        <h2>Live Network Diagnostic Toolbox</h2>
-        <button class="btn btn-sm btn-ghost modal-close" data-close="diag-modal">✕</button>
-      </div>
-      <div class="modal-body form-grid">
-        <form id="diag-form" class="form-row three">
-          <label>Target IP / Host
-            <input type="text" id="d-host" class="input" required placeholder="8.8.8.8 or 192.168.1.1" />
-          </label>
-          <label>TCP Ports
-            <input type="text" id="d-ports" class="input" value="22,53,80,443,8291,3389" />
-          </label>
-          <label>SNMP Community
-            <input type="text" id="d-snmp" class="input" value="public" />
-          </label>
-          <label>HTTP URL (optional)
-            <input type="text" id="d-http" class="input" placeholder="https://1.1.1.1" />
-          </label>
-          <div style="display:flex;align-items:flex-end;">
-            <button type="submit" class="btn btn-primary" id="diag-run-btn">Run Full Diagnostic</button>
-          </div>
-        </form>
-        <pre id="diag-output" class="code-out">Enter a target host and run ICMP Ping, TCP Port Scan, HTTP, and SNMP probe...</pre>
-      </div>
     </div>
   </div>
 
@@ -342,12 +517,13 @@
     <div class="modal modal-lg">
       <div class="modal-header">
         <h2>Alert & Notification Settings</h2>
-        <button class="btn btn-sm btn-ghost modal-close" data-close="settings-modal">✕</button>
+        <button class="btn btn-sm btn-soft modal-close" data-close="settings-modal">✕</button>
       </div>
       <form id="settings-form" class="modal-body form-grid">
-        <div class="form-row">
-          <label class="checkbox-label"><input type="checkbox" id="s-sound" /> Browser Audio Alarm on Critical/Warning</label>
-          <label>Alert Cooldown (seconds)
+        <div class="form-row three">
+          <label class="checkbox-label"><input type="checkbox" id="s-sound" /> Audio Alarm</label>
+          <label class="checkbox-label"><input type="checkbox" id="s-desktop" /> Desktop Notifications</label>
+          <label>Alert Cooldown (sec)
             <input type="number" id="s-cooldown" class="input" value="300" />
           </label>
         </div>
@@ -383,7 +559,7 @@
         </div>
 
         <div class="modal-footer">
-          <button type="button" class="btn btn-ghost" id="btn-test-alert">🔔 Send Test Alert & Sound</button>
+          <button type="button" class="btn btn-soft" id="btn-test-alert">🔔 Send Test Alert</button>
           <button type="submit" class="btn btn-primary">Save Settings</button>
         </div>
       </form>
